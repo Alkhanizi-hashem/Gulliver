@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import difflib
 import json
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -135,15 +136,22 @@ def impact(target: str, models_dir: str | None = None, manifest: str | None = No
         table, column = whole, "*"  # 'raw.users' names a table, not table 'raw' column 'users'
     result = lineage.impact(models, [(table, column)])
     status = "warn" if result["count"] else "ok"
+    if result["count"]:
+        step = "Update or test these models before changing the source."
+    elif any(t == table or t.endswith("." + table) or table.endswith("." + t) for t in known_tables):
+        step = "Nothing downstream uses it in these models."
+    else:
+        matches = difflib.get_close_matches(table, sorted(known_tables), n=1)
+        step = f"No model reads or is named {table}." + (f" Did you mean {matches[0]}?" if matches else "")
+    if graph["errors"]:
+        step += " Some models could not be parsed; see errors."
     return {
         "status": status,
         "target": {"table": table, "column": None if column == "*" else column},
         "affected": result["affected"],
         "count": result["count"],
         "errors": graph["errors"],
-        "next_step": ("Update or test these models before changing the source." if result["count"] else
-                      "Nothing downstream uses it in these models.")
-        + (" Some models could not be parsed; see errors." if graph["errors"] else ""),
+        "next_step": step,
     }
 
 
