@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixed
+- `impact` no longer gives the all-clear for a table it does not know: when no model reads or is named the target, `next_step` says `No model reads or is named <table>.` and adds `Did you mean <name>?` when a close name exists, so a typo such as `impact stg_evnts` is no longer reported as safe. A known table that nothing reads still gets "Nothing downstream uses it in these models.", and `status`, `count`, `affected` and the exit code are unchanged. Thanks to @shaw778! (#228, #229)
 - `lint`, `fix`, `lineage`, `impact` and `top` accept only `duckdb`, `postgres`, `bigquery` and `snowflake` for `--dialect`, so a typo such as `--dialect postgress` or an unsupported dialect such as `oracle` exits 2 with argparse's list of valid values, even with `--json`, instead of ending with "Check the arguments." or passing silently. Leaving `--dialect` out works as before. Thanks to @KingEmma7! (#214, #220)
 - `review` and `drift` accept only `duckdb`, `postgres`, `bigquery` and `snowflake` for `--dialect` too, using the same shared list, so `--dialect postgress` or `--dialect oracle` exits 2 with argparse's list of valid values instead of passing silently. Thanks to @dianatofficial! (#222, #223)
 - Lint GV003 now reports a join whose `ON` condition does not relate the two tables (`ON 1=1`, `ON TRUE`, `ON t.id = t.id`) as a cartesian product (error) instead of passing it as a key join. A real key, with or without extra conditions, and unqualified columns are unchanged. Thanks to @Ipsita-Mondal-30! (#156, #164)
