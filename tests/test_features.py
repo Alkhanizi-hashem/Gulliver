@@ -78,9 +78,25 @@ def test_whole_table_impact(models):
     assert {a["model"] for a in r["affected"]} == {"stg_users", "fct_revenue", "country_report"}
 
 
+def test_impact_unknown_table_with_suggestion(models):
+    r = features.impact("stg_evnts", models)
+    assert r["status"] == "ok"
+    assert r["count"] == 0
+    assert r["next_step"] == "No model reads or is named stg_evnts. Did you mean stg_events?"
+
+
+def test_impact_unknown_table_no_suggestion(models):
+    r = features.impact("completely_unknown_xyz", models)
+    assert r["status"] == "ok"
+    assert r["count"] == 0
+    assert r["next_step"] == "No model reads or is named completely_unknown_xyz."
+
+
 def test_impact_cli(models, capsys):
     assert main(["impact", "raw.events.amount", "--models", models]) == 0
     assert "country_report" in capsys.readouterr().out
+    assert main(["impact", "stg_evnts", "--models", models]) == 0
+    assert "No model reads or is named stg_evnts. Did you mean stg_events?" in capsys.readouterr().out
 
 
 def test_empty_models_folder_refused_by_impact_and_lineage(tmp_path, capsys):
