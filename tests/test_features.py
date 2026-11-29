@@ -92,11 +92,44 @@ def test_impact_unknown_table_no_suggestion(models):
     assert r["next_step"] == "No model reads or is named completely_unknown_xyz."
 
 
+def test_impact_unknown_column_with_suggestion(models):
+    r = features.impact("stg_events.amonut", models)
+    assert r["status"] == "ok"
+    assert r["count"] == 0
+    assert r["next_step"] == "Model stg_events has no column amonut. Did you mean amount?"
+
+
+def test_impact_unknown_column_no_suggestion(models):
+    r = features.impact("stg_events.completely_unknown_xyz", models)
+    assert r["status"] == "ok"
+    assert r["count"] == 0
+    assert r["next_step"] == "Model stg_events has no column completely_unknown_xyz."
+
+
+def test_impact_real_column_nothing_reads(models):
+    r = features.impact("country_report.revenue", models)
+    assert r["status"] == "ok"
+    assert r["count"] == 0
+    assert r["next_step"] == "Nothing downstream uses it in these models."
+
+
+def test_impact_select_star_model_keeps_default_text(tmp_path):
+    folder = tmp_path / "models"
+    folder.mkdir()
+    (folder / "stg_star.sql").write_text("select * from raw_events\n", encoding="utf-8")
+    r = features.impact("stg_star.some_column", str(folder))
+    assert r["status"] == "ok"
+    assert r["count"] == 0
+    assert r["next_step"] == "Nothing downstream uses it in these models."
+
+
 def test_impact_cli(models, capsys):
     assert main(["impact", "raw.events.amount", "--models", models]) == 0
     assert "country_report" in capsys.readouterr().out
     assert main(["impact", "stg_evnts", "--models", models]) == 0
     assert "No model reads or is named stg_evnts. Did you mean stg_events?" in capsys.readouterr().out
+    assert main(["impact", "stg_events.amonut", "--models", models]) == 0
+    assert "Model stg_events has no column amonut. Did you mean amount?" in capsys.readouterr().out
 
 
 def test_empty_models_folder_refused_by_impact_and_lineage(tmp_path, capsys):

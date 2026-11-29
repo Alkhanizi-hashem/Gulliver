@@ -138,11 +138,16 @@ def impact(target: str, models_dir: str | None = None, manifest: str | None = No
     status = "warn" if result["count"] else "ok"
     if result["count"]:
         step = "Update or test these models before changing the source."
-    elif any(t == table or t.endswith("." + table) or table.endswith("." + t) for t in known_tables):
-        step = "Nothing downstream uses it in these models."
-    else:
+    elif not any(t == table or t.endswith("." + table) or table.endswith("." + t) for t in known_tables):
         matches = difflib.get_close_matches(table, sorted(known_tables), n=1)
         step = f"No model reads or is named {table}." + (f" Did you mean {matches[0]}?" if matches else "")
+    elif (column != "*" and table in models and not models[table].error
+          and not models[table].star_from and "*" not in models[table].columns
+          and column not in models[table].columns):
+        matches = difflib.get_close_matches(column, sorted(models[table].columns), n=1)
+        step = f"Model {table} has no column {column}." + (f" Did you mean {matches[0]}?" if matches else "")
+    else:
+        step = "Nothing downstream uses it in these models."
     if graph["errors"]:
         step += " Some models could not be parsed; see errors."
     return {
