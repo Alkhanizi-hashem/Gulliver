@@ -39,12 +39,15 @@ def write_output_file(path: str, text: str) -> None:
     try:
         target.write_text(text, encoding="utf-8")
     except OSError as exc:
-        if target.is_dir():
-            reason = f"{path} is a folder"
-        elif not target.parent.exists():
-            reason = f"the folder of {path} does not exist, create it first"
-        else:
-            reason = f"{path}: {exc.strerror or exc}"
+        reason = f"{path}: {exc.strerror or exc}"
+        try:
+            # these checks can fail too (a parent folder the user cannot search); keep the original reason then
+            if target.is_dir():
+                reason = f"{path} is a folder"
+            elif not target.parent.exists():
+                reason = f"the folder of {path} does not exist, create it first"
+        except OSError:
+            pass
         raise ValueError(f"could not write the output file: {reason}") from exc
 
 

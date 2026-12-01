@@ -1,9 +1,10 @@
 import asyncio
 import json
+from pathlib import Path
 
 import pytest
 
-from gulliver.cli import main
+from gulliver.cli import main, write_output_file
 from gulliver.demo import MAX_EVENTS, build_demo
 from gulliver.mcp_server import build_server, export_tools
 
@@ -242,6 +243,21 @@ def test_cli_translate_output_path_is_a_folder(tmp_path, capsys, as_json):
     else:
         assert str(out) in captured.out
     assert out.is_dir()
+
+
+def test_write_output_file_survives_a_folder_that_cannot_be_searched(tmp_path, monkeypatch):
+    """Python 3.10-3.13 raise PermissionError from is_dir()/exists() on such a path; it must still be a ValueError."""
+    def denied(self, *args, **kwargs):
+        raise PermissionError(13, "Permission denied", str(self))
+
+    monkeypatch.setattr(Path, "write_text", denied)
+    monkeypatch.setattr(Path, "is_dir", denied)
+    monkeypatch.setattr(Path, "exists", denied)
+    out = tmp_path / "locked" / "model.sql"
+    with pytest.raises(ValueError, match="could not write the output file") as caught:
+        write_output_file(str(out), "select 1")
+    assert str(out) in str(caught.value)
+    assert "Permission denied" in str(caught.value)
 
 
 @pytest.mark.parametrize("as_json", [True, False])
