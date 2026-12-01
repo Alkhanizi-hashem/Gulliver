@@ -227,10 +227,10 @@ def test_cli_translate_output_file(tmp_path, capsys):
 
 
 @pytest.mark.parametrize("as_json", [True, False])
-def test_cli_translate_output_path_is_a_folder(tmp_path, capsys, as_json):
-    out = tmp_path / "out"
+def test_cli_translate_output_path_is_a_folder(state, tmp_path, capsys, as_json):
+    out = tmp_path / "report_dir"
     out.mkdir()
-    args = ["translate", "--from", "duckdb", "--to", "bigquery", "-o", str(out), "select 1"]
+    args = ["translate", "--from", "duckdb", "--to", "bigquery", "-o", "report_dir", "select 1"]
     assert main([*args, "--json"] if as_json else args) == 1
     captured = capsys.readouterr()
     assert "Traceback" not in captured.err
@@ -238,10 +238,10 @@ def test_cli_translate_output_path_is_a_folder(tmp_path, capsys, as_json):
         data = json.loads(captured.out)
         assert data["status"] == "error"
         assert "could not write the output file" in data["error"]
-        assert str(out) in data["error"]
+        assert "report_dir" in data["error"]
         assert "folder" in data["error"]
     else:
-        assert str(out) in captured.out
+        assert "report_dir" in captured.out
     assert out.is_dir()
 
 
@@ -261,19 +261,19 @@ def test_write_output_file_survives_a_folder_that_cannot_be_searched(tmp_path, m
 
 
 @pytest.mark.parametrize("as_json", [True, False])
-def test_cli_translate_output_folder_missing(tmp_path, capsys, as_json):
+def test_cli_translate_output_folder_missing(state, tmp_path, capsys, as_json):
     out = tmp_path / "missing" / "model.bq.sql"
-    args = ["translate", "--from", "duckdb", "--to", "bigquery", "-o", str(out), "select 1"]
+    args = ["translate", "--from", "duckdb", "--to", "bigquery", "-o", "missing/model.bq.sql", "select 1"]
     assert main([*args, "--json"] if as_json else args) == 1
     captured = capsys.readouterr()
     assert "Traceback" not in captured.err
     if as_json:
         data = json.loads(captured.out)
         assert data["status"] == "error"
-        assert str(out) in data["error"]
+        assert "missing/model.bq.sql" in data["error"]
         assert "does not exist" in data["error"]
     else:
-        assert str(out) in captured.out
+        assert "missing/model.bq.sql" in captured.out
     assert not out.parent.exists()
 
 
