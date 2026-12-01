@@ -1,9 +1,10 @@
 import asyncio
 import json
+from pathlib import Path
 
 import pytest
 
-from gulliver.cli import main
+from gulliver.cli import main, write_output_file
 from gulliver.demo import MAX_EVENTS, build_demo
 from gulliver.mcp_server import build_server, export_tools
 
@@ -223,6 +224,57 @@ def test_cli_translate_output_file(tmp_path, capsys):
     data = json.loads(capsys.readouterr().out)
     assert data["warnings"]  # still printed
     assert out.read_text(encoding="utf-8") == data["sql"]
+
+
+@pytest.mark.parametrize("as_json", [True, False])
+def test_cli_translate_output_path_is_a_folder(state, tmp_path, capsys, as_json):
+    out = tmp_path / "report_dir"
+    out.mkdir()
+    args = ["translate", "--from", "duckdb", "--to", "bigquery", "-o", "report_dir", "select 1"]
+    assert main([*args, "--json"] if as_json else args) == 1
+    captured = capsys.readouterr()
+    assert "Traceback" not in captured.err
+    if as_json:
+        data = json.loads(captured.out)
+        assert data["status"] == "error"
+        assert "could not write the output file" in data["error"]
+        assert "report_dir" in data["error"]
+        assert "folder" in data["error"]
+    else:
+        assert "report_dir" in captured.out
+    assert out.is_dir()
+
+
+def test_write_output_file_survives_a_folder_that_cannot_be_searched(tmp_path, monkeypatch):
+    """Python 3.10-3.13 raise PermissionError from is_dir()/exists() on such a path; it must still be a ValueError."""
+    def denied(self, *args, **kwargs):
+        raise PermissionError(13, "Permission denied", str(self))
+
+    monkeypatch.setattr(Path, "write_text", denied)
+    monkeypatch.setattr(Path, "is_dir", denied)
+    monkeypatch.setattr(Path, "exists", denied)
+    out = tmp_path / "locked" / "model.sql"
+    with pytest.raises(ValueError, match="could not write the output file") as caught:
+        write_output_file(str(out), "select 1")
+    assert str(out) in str(caught.value)
+    assert "Permission denied" in str(caught.value)
+
+
+@pytest.mark.parametrize("as_json", [True, False])
+def test_cli_translate_output_folder_missing(state, tmp_path, capsys, as_json):
+    out = tmp_path / "missing" / "model.bq.sql"
+    args = ["translate", "--from", "duckdb", "--to", "bigquery", "-o", "missing/model.bq.sql", "select 1"]
+    assert main([*args, "--json"] if as_json else args) == 1
+    captured = capsys.readouterr()
+    assert "Traceback" not in captured.err
+    if as_json:
+        data = json.loads(captured.out)
+        assert data["status"] == "error"
+        assert "missing/model.bq.sql" in data["error"]
+        assert "does not exist" in data["error"]
+    else:
+        assert "missing/model.bq.sql" in captured.out
+    assert not out.parent.exists()
 
 
 
