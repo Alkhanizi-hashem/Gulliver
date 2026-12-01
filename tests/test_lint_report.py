@@ -527,6 +527,32 @@ def test_cli_files_formats_exit_codes_and_output(state, tmp_path, capsys):
     assert "| GV001 | select-star | warn |" in md
 
 
+@pytest.mark.parametrize("as_json", [True, False])
+@pytest.mark.parametrize("kind", ["folder", "missing_folder"])
+def test_cli_files_output_path_errors(state, tmp_path, capsys, kind, as_json):
+    _write(tmp_path / "models" / "a.sql", "select x from t limit 5\n")
+    if kind == "folder":
+        out = tmp_path / "out"
+        out.mkdir()
+    else:
+        out = tmp_path / "reports" / "gulliver.sarif"
+    args = ["lint", "models", "--format", "sarif", "-o", str(out)]
+    assert main([*args, "--json"] if as_json else args) == 1
+    captured = capsys.readouterr()
+    assert "Traceback" not in captured.err
+    if as_json:
+        data = json.loads(captured.out)
+        assert data["status"] == "error"
+        assert "could not write the output file" in data["error"]
+        assert str(out) in data["error"]
+    else:
+        assert str(out) in captured.out
+    if kind == "folder":
+        assert out.is_dir()
+    else:
+        assert not out.parent.exists()   # a missing folder is reported, not created
+
+
 def test_cli_reads_lint_section_from_toml(state, tmp_path, capsys):
     _write(tmp_path / "gulliver.toml", '[lint]\nfail_on = "warn"\ndisable = ["GV002"]\nexclude = ["legacy"]\n')
     _write(tmp_path / "q.sql", "select x from t\n")
