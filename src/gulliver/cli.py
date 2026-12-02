@@ -38,11 +38,33 @@ def _read_sql(args: argparse.Namespace) -> str:
     return args.sql
 
 
+def write_output_file(path: str, text: str) -> None:
+    """Write `text` to `path` as UTF-8. A path that cannot be written raises a ValueError that names it.
+
+    Catches OSError, not one subclass: writing to a folder is IsADirectoryError on Linux and macOS but
+    PermissionError on Windows.
+    """
+    target = Path(path)
+    try:
+        target.write_text(text, encoding="utf-8")
+    except OSError as exc:
+        reason = f"{path}: {exc.strerror or exc}"
+        try:
+            # these checks can fail too (a parent folder the user cannot search); keep the original reason then
+            if target.is_dir():
+                reason = f"{path} is a folder"
+            elif not target.parent.exists():
+                reason = f"the folder of {path} does not exist, create it first"
+        except OSError:
+            pass
+        raise ValueError(f"could not write the output file: {reason}") from exc
+
+
 def _write_output(args: argparse.Namespace, text: str | None) -> None:
     """`-o/--output PATH`: write text (SQL, a receipt) to a UTF-8 file, when there is something to write."""
     path = getattr(args, "output", None)
     if path and text is not None:
-        Path(path).write_text(text, encoding="utf-8")
+        write_output_file(path, text)
 
 
 def _print_human(result: dict[str, Any]) -> None:
