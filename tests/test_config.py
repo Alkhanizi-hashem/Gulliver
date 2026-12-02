@@ -1,5 +1,8 @@
+import json
+
 import pytest
 
+from gulliver.cli import main
 from gulliver.config import ConfigError, connection_from_dsn, load_settings
 
 
@@ -74,6 +77,43 @@ def test_unknown_top_level_section_is_refused(tmp_path, monkeypatch):
     (tmp_path / "gulliver.toml").write_text("budjet = 0.0001\n")
     with pytest.raises(ConfigError, match="budjet"):
         load_settings()
+
+
+BROKEN_CONFIGS = [
+    (b"[budget\n", "is not valid TOML: Expected ']'"),
+    (b'[budget]\nx = "caf\xe9"\n', "is not UTF-8 text (byte 0xe9 at position 17)"),
+]
+
+
+@pytest.mark.parametrize("content, message", BROKEN_CONFIGS)
+def test_broken_or_non_utf8_config_names_the_file(tmp_path, monkeypatch, content, message):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("GULLIVER_CONFIG", raising=False)
+    (tmp_path / "gulliver.toml").write_bytes(content)
+    with pytest.raises(ConfigError) as found:
+        load_settings()
+    assert str(found.value).startswith(f"{tmp_path / 'gulliver.toml'} {message}")
+    (tmp_path / "other.toml").write_bytes(content)
+    with pytest.raises(ConfigError) as given:
+        load_settings("other.toml")
+    assert str(given.value).startswith(f"other.toml {message}")
+
+
+@pytest.mark.parametrize("content, message", BROKEN_CONFIGS)
+@pytest.mark.parametrize("args", [["spend"], ["lint", "SELECT 1"], ["review", "--models", "models"]])
+@pytest.mark.parametrize("how", ["cwd", "flag", "env"])
+def test_cli_reports_broken_config_with_file_name(state, tmp_path, monkeypatch, capsys, content, message, args, how):
+    (tmp_path / "gulliver.toml" if how == "cwd" else tmp_path / "bad.toml").write_bytes(content)
+    flags = ["--config", "bad.toml"] if how == "flag" else []
+    if how == "env":
+        monkeypatch.setenv("GULLIVER_CONFIG", "bad.toml")
+    assert main([*flags, "--json", *args]) == 1
+    captured = capsys.readouterr()
+    result = json.loads(captured.out)
+    assert result["status"] == "error"
+    assert f"{'gulliver.toml' if how == 'cwd' else 'bad.toml'} {message}" in result["error"]
+    assert result["next_step"] == "Fix gulliver.toml or the flags."
+    assert "Traceback" not in captured.out + captured.err
 
 
 def test_every_known_section_loads(tmp_path, monkeypatch):

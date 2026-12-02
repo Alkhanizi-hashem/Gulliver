@@ -246,6 +246,18 @@ def table_section(data: dict[str, Any], key: str, *, name: str | None = None) ->
     return dict(value)
 
 
+def read_config_file(path: Path) -> dict[str, Any]:
+    """Parse a gulliver.toml. Broken TOML or a file that is not UTF-8 raises a ConfigError that names `path`."""
+    try:
+        with path.open("rb") as fh:
+            return tomllib.load(fh)
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(f"{path} is not valid TOML: {exc}") from exc
+    except UnicodeDecodeError as exc:
+        raise ConfigError(f"{path} is not UTF-8 text (byte 0x{exc.object[exc.start]:02x} "
+                          f"at position {exc.start})") from exc
+
+
 def load_settings(
     config_path: str | os.PathLike[str] | None = None,
     dsn: str | None = None,
@@ -254,8 +266,7 @@ def load_settings(
     data: dict[str, Any] = {}
     path = find_config_file(config_path)
     if path:
-        with path.open("rb") as fh:
-            data = tomllib.load(fh)
+        data = read_config_file(path)
         unknown = set(data) - KNOWN_TOP_LEVEL
         if unknown:
             raise ConfigError(
