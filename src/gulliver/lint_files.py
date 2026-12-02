@@ -900,8 +900,7 @@ def write_utf8_file(
     """
     target = Path(path)
     try:
-        with open(target, "w", encoding="utf-8", newline=newline) as fh:
-            fh.write(text)
+        target.write_text(text, encoding="utf-8", newline=newline)
     except OSError as exc:
         reason = f"{path}: {exc.strerror or exc}"
         try:
