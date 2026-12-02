@@ -886,10 +886,38 @@ def baseline_entries(results: list[FileResult], root: Path) -> list[dict[str, An
     return [{"path": p, "rule": rule, "fingerprint": fp, "count": n} for (p, rule, fp), n in sorted(counts.items())]
 
 
+def write_utf8_file(
+    path: str | os.PathLike[str],
+    text: str,
+    label: str = "output file",
+    *,
+    newline: str | None = None,
+) -> None:
+    """Write `text` to `path` as UTF-8, raising a readable ValueError when the path cannot be written.
+
+    Catches OSError, not one subclass: writing to a folder is IsADirectoryError on Linux and macOS but
+    PermissionError on Windows.
+    """
+    target = Path(path)
+    try:
+        with open(target, "w", encoding="utf-8", newline=newline) as fh:
+            fh.write(text)
+    except OSError as exc:
+        reason = f"{path}: {exc.strerror or exc}"
+        try:
+            # these checks can fail too (a parent folder the user cannot search); keep the original reason then
+            if target.is_dir():
+                reason = f"{path} is a folder"
+            elif not target.parent.exists():
+                reason = f"the folder of {path} does not exist, create it first"
+        except OSError:
+            pass
+        raise ValueError(f"could not write the {label}: {reason}") from exc
+
+
 def write_baseline(path: str | os.PathLike[str], entries: list[dict[str, Any]]) -> None:
     doc = {"version": BASELINE_VERSION, "entries": entries}
-    with open(path, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(json.dumps(doc, indent=2, sort_keys=True) + "\n")
+    write_utf8_file(path, json.dumps(doc, indent=2, sort_keys=True) + "\n", label="baseline file", newline="\n")
 
 
 def read_baseline(path: str | os.PathLike[str]) -> list[dict[str, Any]]:
@@ -980,8 +1008,12 @@ def lint_paths(paths: list[str], dialect: str | None = None, config: LintConfig 
             else:
                 entries = read_baseline(baseline)
         except (OSError, ValueError) as exc:
-            return {"status": "error", "error": str(exc),
-                    "next_step": "Fix the baseline path, or recreate the file with --write-baseline."}
+            next_step = (
+                "Create the folder first, or pass a file path: --write-baseline .gulliver-baseline.json"
+                if write_baseline_to
+                else "Fix the baseline path, or recreate the file with --write-baseline."
+            )
+            return {"status": "error", "error": str(exc), "next_step": next_step}
         baselined, baseline_fixed = apply_baseline(results, entries, root)
     findings = [f for r in results for f in r.findings]
     counts = {s: sum(1 for f in findings if f.severity == s) for s in SEVERITIES}
