@@ -359,8 +359,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--min-rows", type=int)
     p.add_argument("--max-change", type=float, help="Max %% row-count change since the last check")
     p.add_argument("--max-null", action="append", help="col=PCT: at most this %% of rows may be NULL (repeatable)")
+    p.add_argument("--relationship", action="append", dest="relationships",
+                   help="col=table.col or col=schema.table.col: every non-NULL value must exist there (repeatable)")
     p.add_argument("--samples", type=int, choices=range(21), default=0,
-                   help="Up to N offending values per failed unique/accepted/range check (0-20; extra gated queries)")
+                   help="Up to N offending values per failed unique/accepted/range/relationship check "
+                        "(0-20; extra gated queries)")
 
     p = sub.add_parser("selftest", help="Check Gulliver itself: 'security' runs the bypass test set and the sandbox")
     p.add_argument("suite", choices=["security"])
@@ -577,11 +580,12 @@ def _main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
                         args.min_rows is not None,
                         args.max_change is not None,
                         args.max_null,
+                        args.relationships,
                     ])
                     if check_flags_passed:
                         parser.error(
                             "do not pass check flags (--where, --unique, --not-null, --accepted, "
-                            "--range, --fresh, --max-null, --min-rows, --max-change) when using --all."
+                            "--range, --fresh, --max-null, --relationship, --min-rows, --max-change) when using --all."
                         )
                     result = features.check_all(settings, connection=conn, samples=args.samples)
                 else:
@@ -591,7 +595,7 @@ def _main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
                                             unique=args.unique, not_null=args.not_null, accepted=args.accepted,
                                             ranges=args.ranges, fresh=args.fresh, min_rows=args.min_rows,
                                             max_change_pct=args.max_change, samples=args.samples,
-                                            max_null=args.max_null)
+                                            max_null=args.max_null, relationships=args.relationships)
             return _emit(result, args.json)
         if args.command == "calibration":
             from .calibration import calibration, render_calibration
