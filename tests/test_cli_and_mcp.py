@@ -535,6 +535,20 @@ def test_cli_spend_refuses_a_huge_days_but_keeps_long_windows(demo_db, state, ca
 
 
 @pytest.mark.parametrize("command", ["lineage", "impact"])
+def test_cli_names_a_model_file_that_is_not_utf8(command, state, tmp_path, capsys):
+    models = tmp_path / "models"
+    models.mkdir()
+    (models / "a.sql").write_bytes(b"select 'caf\xe9' as x from raw.events\n")
+    (models / "b.sql").write_text("select * from {{ ref('a') }}\n", encoding="utf-8")
+    args = {"lineage": ["--models", str(models)], "impact": ["a", "--models", str(models)]}[command]
+    assert main([command, *args, "--json"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] == "error"
+    assert result["error"] == f"{models / 'a.sql'} is not UTF-8 text (byte 0xe9 at position 11)"
+    assert result["next_step"] == "Save the model file as UTF-8, then run the command again."
+
+
+@pytest.mark.parametrize("command", ["lineage", "impact"])
 def test_cli_skips_folders_named_like_sql_files(command, state, tmp_path, capsys):
     models = tmp_path / "models"
     (models / "archive.sql").mkdir(parents=True)
