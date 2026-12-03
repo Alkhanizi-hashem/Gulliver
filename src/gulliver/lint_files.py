@@ -927,6 +927,11 @@ def read_baseline(path: str | os.PathLike[str]) -> list[dict[str, Any]]:
     except FileNotFoundError:
         raise ValueError(f"Baseline file not found: {path}. Create it with --write-baseline.") from None
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        if isinstance(exc, OSError) and Path(path).is_dir():
+            raise ValueError(
+                f"Baseline file {path} is a folder. Give the path of the baseline file, "
+                "for example --baseline .gulliver-baseline.json."
+            ) from None
         raise ValueError(f"Baseline file {path} is not valid JSON ({exc}). Recreate it with --write-baseline.") from None
     entries = doc.get("entries") if isinstance(doc, dict) else None
     if not isinstance(entries, list) or doc.get("version") != BASELINE_VERSION:
