@@ -221,18 +221,24 @@ def connection_from_dsn(dsn: str, name: str = "default") -> Connection:
     raise ConfigError(f"Unsupported DSN scheme '{scheme}'. Use duckdb, postgresql, bigquery or snowflake.")
 
 
+def _resolve_explicit_config(raw: str | os.PathLike[str]) -> Path:
+    path = Path(raw)
+    if path.is_dir():
+        raise ConfigError(f"Config file {raw} is a folder; give the path of a gulliver.toml")
+    if not path.is_file():
+        raise ConfigError(f"Config file not found: {raw}")
+    return path
+
+
 def find_config_file(explicit: str | os.PathLike[str] | None = None) -> Path | None:
-    candidates = []
     if explicit:
-        candidates.append(Path(explicit))
-    if os.environ.get("GULLIVER_CONFIG"):
-        candidates.append(Path(os.environ["GULLIVER_CONFIG"]))
-    candidates.append(Path.cwd() / "gulliver.toml")
-    for path in candidates:
-        if path.is_file():
-            return path
-    if explicit:
-        raise ConfigError(f"Config file not found: {explicit}")
+        return _resolve_explicit_config(explicit)
+    env_config = os.environ.get("GULLIVER_CONFIG")
+    if env_config:
+        return _resolve_explicit_config(env_config)
+    default_path = Path.cwd() / "gulliver.toml"
+    if default_path.is_file():
+        return default_path
     return None
 
 
