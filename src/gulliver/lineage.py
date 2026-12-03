@@ -111,6 +111,8 @@ def load_models(models_dir: str | None = None, manifest: str | None = None) -> d
         if not root.is_dir():
             raise FileNotFoundError(f"Models folder not found: {models_dir}")
         for path in sorted(root.rglob("*.sql")):
+            if not path.is_file():  # a folder named like `archive.sql/` is not a model
+                continue
             name = path.stem.lower()
             try:
                 text = path.read_text(encoding="utf-8")

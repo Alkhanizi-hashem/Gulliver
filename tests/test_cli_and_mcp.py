@@ -479,3 +479,19 @@ def test_cli_names_a_model_file_that_is_not_utf8(command, state, tmp_path, capsy
     assert result["status"] == "error"
     assert result["error"] == f"{models / 'a.sql'} is not UTF-8 text (byte 0xe9 at position 11)"
     assert result["next_step"] == "Save the model file as UTF-8, then run the command again."
+
+
+@pytest.mark.parametrize("command", ["lineage", "impact"])
+def test_cli_skips_folders_named_like_sql_files(command, state, tmp_path, capsys):
+    models = tmp_path / "models"
+    (models / "archive.sql").mkdir(parents=True)
+    (models / "archive.sql" / "old.sql").write_text("select 2 as y from raw.legacy", encoding="utf-8")
+    (models / "nested" / "old.sql").mkdir(parents=True)
+    (models / "a.sql").write_text("select 1 as x from raw.events", encoding="utf-8")
+    args = {"lineage": ["--models", str(models)], "impact": ["raw.events.x", "--models", str(models)]}[command]
+    assert main([command, *args, "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] in ("ok", "warn")
+    assert result["errors"] == {}
+    if command == "lineage":
+        assert sorted(m["name"] for m in result["models"]) == ["a", "old"]
