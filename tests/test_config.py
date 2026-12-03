@@ -300,3 +300,25 @@ def test_checks_validation_errors(tmp_path, monkeypatch):
     (tmp_path / "gulliver.toml").write_text("[checks.bad]\nsamples = 25\n")
     with pytest.raises(ConfigError, match="samples must be an integer from 0 to 20"):
         load_settings()
+
+
+def test_explicit_config_missing_or_folder_never_falls_back_to_cwd(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("GULLIVER_CONFIG", raising=False)
+    (tmp_path / "gulliver.toml").write_text("[budget]\nday_usd = 2\n")
+    folder = tmp_path / "d"
+    folder.mkdir()
+
+    with pytest.raises(ConfigError, match="Config file not found: nope.toml"):
+        load_settings(config_path="nope.toml")
+
+    with pytest.raises(ConfigError, match=r"Config file d is a folder; give the path of a gulliver\.toml"):
+        load_settings(config_path="d")
+
+    monkeypatch.setenv("GULLIVER_CONFIG", "nope-env.toml")
+    with pytest.raises(ConfigError, match="Config file not found: nope-env.toml"):
+        load_settings()
+
+    monkeypatch.setenv("GULLIVER_CONFIG", "d")
+    with pytest.raises(ConfigError, match=r"Config file d is a folder; give the path of a gulliver\.toml"):
+        load_settings()
