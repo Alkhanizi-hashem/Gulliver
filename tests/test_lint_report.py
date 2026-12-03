@@ -902,6 +902,25 @@ def test_write_baseline_without_any_path_is_refused(state, tmp_path, capsys):
     assert "--write-baseline needs a path" in capsys.readouterr().out
 
 
+def test_write_baseline_to_folder_or_missing_folder_gives_clear_error(state, tmp_path, capsys):
+    _baseline_project(tmp_path)
+    (tmp_path / "d").mkdir()
+
+    assert main(["lint", "models", "--write-baseline", "d", "--json"]) == 1
+    folder_err = json.loads(capsys.readouterr().out)
+    assert folder_err["status"] == "error"
+    assert folder_err["error"] == "could not write the baseline file: d is a folder"
+    assert "--write-baseline" in folder_err["next_step"]
+    assert "Errno" not in folder_err["error"]
+
+    assert main(["lint", "models", "--write-baseline", "nope/b.json", "--json"]) == 1
+    missing_err = json.loads(capsys.readouterr().out)
+    assert missing_err["status"] == "error"
+    assert missing_err["error"] == "could not write the baseline file: the folder of nope/b.json does not exist, create it first"
+    assert "--write-baseline" in missing_err["next_step"]
+    assert not (tmp_path / "nope").exists()
+
+
 def test_lint_baseline_key_must_be_a_path():
     with pytest.raises(ConfigError):
         lint_config_from_mapping({"baseline": 3})
